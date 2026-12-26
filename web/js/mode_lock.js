@@ -17,7 +17,9 @@
  */
 import { app } from "../../../scripts/app.js";
 
-const NODE_CLASS = "ResolutionSelectorPlusJosiaV2";
+const NODE_CLASS = "ResolutionSelectorPlusV2";
+const NODE_CLASS_LEGACY = "ResolutionSelectorPlusJosiaV2";
+const isTargetType = (t) => t === NODE_CLASS || t === NODE_CLASS_LEGACY;
 const MODE_FREE = "自由(读图片精确比例)";
 const MODE_NEAREST = "近似约束(图片匹配8档)";
 const LOCKED_MODES = new Set([
@@ -112,7 +114,7 @@ function upstreamImageNode(node) {
 }
 
 function syncNode(node, autoFill) {
-  if (!node || node.type !== NODE_CLASS) return;
+  if (!node || !isTargetType(node.type)) return;
   ensureThumbUI(node);
   // 旧版存的是布尔 true/false，这里统一成「显示/隐藏」
   const tg = getWidget(node, TOGGLE_NAME);
@@ -191,7 +193,7 @@ function scheduleFit(node, delay) {
 }
 
 function ensureThumbUI(node) {
-  if (!node || node.type !== NODE_CLASS || node._rsThumbUI) return;
+  if (!node || !isTargetType(node.type) || node._rsThumbUI) return;
   if (typeof node.addWidget !== "function" || typeof node.addCustomWidget !== "function") return;
   if (getWidget(node, TOGGLE_NAME)) { node._rsThumbUI = true; return; }
   node._rsThumbUI = true;
@@ -386,10 +388,10 @@ function start() {
 }
 
 app.registerExtension({
-  name: "ResolutionSelectorPlusJosiaV2.ModeLock",
+  name: "ResolutionSelectorPlusV2.ModeLock",
   async setup() { start(); },
   async beforeRegisterNodeDef(nodeType, nodeData) {
-    if (!nodeData || nodeData.name !== NODE_CLASS) return;
+    if (!nodeData || !isTargetType(nodeData.name)) return;
     start();
     for (const hook of ["onNodeCreated", "onConfigure", "onConnectionsChange", "onExecuted"]) {
       const prev = nodeType.prototype[hook];
