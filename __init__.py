@@ -1,17 +1,21 @@
 """
-分辨率选择器+ (Josia专用) — 老式节点插件
+分辨率选择器+ — 老式节点插件
 ========================================
-专供 ComfyUI_Josia_Lab 的「Josia框选编辑」使用。
+通用分辨率节点：按 宽高比 + 百万像素 + 对齐倍数 算目标尺寸，接图时按比例缩放或裁剪。
+六路输出：图像 / 宽度 / 高度 / 宽高比 / 百万像素 / 对齐倍数。
+宽度、高度为 INT，图像为缩放后的 IMAGE，可用于任意下游；
+宽高比、对齐倍数用选项列表类型输出，因此也能直连 ComfyUI_Josia_Lab 的
+「Josia框选编辑」（可选对接，不装该插件也完全可用）。
 
 为什么用老式节点（而不是新 schema io.ComfyNode）：
-  Josia 的「宽高比」「对齐倍数」是 combo 下拉输入，object_info 里 input type 是
-  **选项列表本身**（如 ["1:1 正方形", ...]）。后端 `validate_node_input` 校验
-  `received_type == input_type`：新 schema 的 `io.Combo.Output` 序列化成字符串
-  "COMBO"，与选项列表不等 → 报「无效连接 / 输出为 COMBO」。
+  想让「宽高比」「对齐倍数」两路输出能连到任何 combo 下拉输入。object_info 里
+  这类输入的 input type 是**选项列表本身**（如 ["1:1 正方形", ...]），后端
+  `validate_node_input` 校验 `received_type == input_type`：新 schema 的
+  `io.Combo.Output` 序列化成字符串 "COMBO"，与选项列表不等 → 报「无效连接 / 输出为 COMBO」。
   老式节点 `RETURN_TYPES = (ASPECT_CHOICES, ...)` 输出的就是同一个列表对象，校验通过
   （`validate_node_input(list, list) == True`）。
 
-输出三项与 Josia 的 INPUT_TYPES 逐项同类型同取值：
+输出与 Josia INPUT_TYPES 逐项同类型同取值（因此可直接对接）：
   宽高比   → list 选项（如 "3:2 横屏"）
   百万像素 → FLOAT
   对齐倍数 → list 选项（如 "16" 字符串）
@@ -83,7 +87,7 @@ DEFAULT_CROP_DIR = "居中"
 
 
 class ResolutionSelectorPlusJosiaV2:
-    """输出与 Josia框选编辑 三项输入同类型同取值域的分辨率选择器（老式节点）。"""
+    """通用分辨率选择器（老式节点）：输出宽度/高度/图像，宽高比与对齐倍数用选项列表类型，可直连 Josia框选编辑。"""
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -91,7 +95,7 @@ class ResolutionSelectorPlusJosiaV2:
             "required": {
                 "宽高比": (ASPECT_CHOICES, {
                     "default": DEFAULT_ASPECT,
-                    "tooltip": "画布宽高比，取值与 Josia框选编辑 一致。",
+                    "tooltip": "目标宽高比。8 档预设，取值与 Josia框选编辑 的下拉项一致，可直接连过去。",
                 }),
                 "百万像素": ("FLOAT", {
                     "default": 1.0, "min": 0.1, "max": 16.0, "step": 0.1,
@@ -99,7 +103,7 @@ class ResolutionSelectorPlusJosiaV2:
                 }),
                 "对齐倍数": (MULTIPLE_CHOICES, {
                     "default": DEFAULT_MULTIPLE,
-                    "tooltip": "宽高对齐到该倍数的整数倍（字符串取值，与 Josia 一致）。",
+                    "tooltip": "宽高对齐到该倍数的整数倍（字符串取值，与 Josia框选编辑 的下拉项一致）。",
                 }),
                 "比例模式": (MODE_CHOICES, {
                     "default": DEFAULT_MODE,
@@ -108,7 +112,7 @@ class ResolutionSelectorPlusJosiaV2:
                                "· 近似约束(图片匹配8档)：按图片比例匹配 8 档里最接近的一档，用该档比例算目标尺寸；\n"
                                "· 使用宽高比(手选档位)：完全以「宽高比」下拉为准，如 1:1 + 1.0 百万像素 ⇒ 1024×1024。\n"
                                "确定目标尺寸后，若与源图比例不同，按「适配方式」处理源图。\n"
-                               "三种模式输出的「宽高比」均为合法档位，Josia combo 连线不断。",
+                               "三种模式输出的「宽高比」均为合法档位，连到下拉输入（含 Josia）不会断开。",
                 }),
                 "适配方式": (FIT_CHOICES, {
                     "default": DEFAULT_FIT,
@@ -148,9 +152,9 @@ class ResolutionSelectorPlusJosiaV2:
         "按「宽度×高度」缩放后的图像，可直连 Josia「底图」或后续图像节点。",
         "计算出的宽度像素。",
         "计算出的高度像素。",
-        "直连 Josia 的「宽高比」。接图时始终输出合法档位（自由/近似为匹配档，手选模式为所选档）。",
-        "直连 Josia 的「百万像素」。",
-        "直连 Josia 的「对齐倍数」。",
+        "「宽高比」选项（list 类型），可连任何 combo 下拉输入（含 Josia 的「宽高比」）。接图时始终输出合法档位（自由/近似为匹配档，手选模式为所选档）。",
+        "目标总像素，FLOAT。可连任何接受 FLOAT 的输入（含 Josia 的「百万像素」）。",
+        "「对齐倍数」选项（list 类型），可连任何 combo 下拉输入（含 Josia 的「对齐倍数」）。",
     )
     FUNCTION = "run"
     CATEGORY = "utilities"
