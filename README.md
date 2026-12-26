@@ -6,9 +6,9 @@
 
 不装任何第三方插件也能正常用，它本身就是一个「选好比例 → 得到干净的宽高和缩放图」的通用节点。
 
-> **节点 ID 说明**：内部 ID 仍是 `ResolutionSelectorPlusJosiaV2`，显示名是「分辨率选择器+」。ID 里的 `Josia` 是历史遗留——早期版本专为对接 Josia 而做，后来功能扩成了通用节点。ID 保持不改是为了兼容已经存下的工作流（改 ID 会让存过的工作流显示「缺失节点」），跟使用范围无关。
+> **节点 ID**：`ResolutionSelectorPlusV2`，显示名「分辨率选择器+」。旧 ID `ResolutionSelectorPlusJosiaV2` 仍作为别名注册，所以已经存下的工作流不会失效；新拖出来的节点不带 Josia 字样。
 >
-> **仓库更名记录**：2026-12-26 仓库名从 `ComfyUI-Resolution-Selector-Plus-Josia` 改为 `ComfyUI-Resolution-Selector-Plus`，去掉 `-Josia` 后缀，因为本节点并非只能接 Josia。旧地址会 301 自动跳转。
+> **更名记录**：2026-12-26 仓库名从 `ComfyUI-Resolution-Selector-Plus-Josia` 改为 `ComfyUI-Resolution-Selector-Plus`，节点 ID 从 `ResolutionSelectorPlusJosiaV2` 改为 `ResolutionSelectorPlusV2`，去掉 Josia 字样——本节点并非只能接 Josia。旧仓库地址会 301 自动跳转。
 
 ## 为什么用「老式节点」注册
 
@@ -74,7 +74,7 @@ git clone https://github.com/mukeqiren/ComfyUI-Resolution-Selector-Plus.git
 4. Josia 接了「底图」或导入带尺寸布局时，画布按图像 / 布局尺寸走（Josia 原有优先级，本节点三项此时不影响画布）。
 
 ## 版本
-
+- 1.13 — 2026-12-26 — 节点 ID 由 ResolutionSelectorPlusJosiaV2 改为 ResolutionSelectorPlusV2，去掉 Josia 字样；旧 ID 保留为别名，已有工作流不受影响。
 - 1.12 — 2026-12-23 — 节点升级为 `OUTPUT_NODE`：有图像输入时返回 `{"ui":{"images":[...],"dims":[w,h]}}`，前端 `executed` 自动生成 `node.imgs`，「图像」输出可直连 Josia「底图」实时显示，无需 `PreviewImage` 中转；`mode_lock.js` 在 `onExecuted` 时把 dims 广播到 `_jencOutSize`，画布坐标基准与缩放后图像严格一致。
 - 1.11 — 2026-12-23 — 原来的「裁切水平位置 / 裁切垂直位置」两个滑块合并为一个「裁切方向」下拉（居中 / 靠上 / 靠下 / 靠左 / 靠右），直接选保留哪一侧；旧滑块值仍做兼容映射。同时修复 `mode_lock.js` 缺少 `import { app }` 导致锁定未注册的问题，改为 DOM 直操版。
 - 1.10 — 2026-12-23 — 前端加 `web/js/mode_lock.js`（`WEB_DIRECTORY = "./web"`）：自由 / 近似约束模式下「宽高比」下拉灰化锁定不可手改，并从上游图像探测实际尺寸自动回填匹配档位，保证节点显示 = 后端输出 = 画布尺寸；「使用宽高比」模式恢复可编辑。

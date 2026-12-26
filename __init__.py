@@ -365,10 +365,13 @@ class ResolutionSelectorPlusJosiaV2:
 
 
 NODE_CLASS_MAPPINGS = {
+    "ResolutionSelectorPlusV2": ResolutionSelectorPlusJosiaV2,
+    # 旧 ID 保留为别名，兼容已保存的工作流
     "ResolutionSelectorPlusJosiaV2": ResolutionSelectorPlusJosiaV2,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "ResolutionSelectorPlusJosiaV2": "分辨率选择器+",
+    "ResolutionSelectorPlusV2": "分辨率选择器+",
+    "ResolutionSelectorPlusJosiaV2": "分辨率选择器+ (旧ID)",
 }
 
 WEB_DIRECTORY = "./web"
