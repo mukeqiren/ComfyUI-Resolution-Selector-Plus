@@ -1,57 +1,40 @@
 """
 分辨率选择器+ — 老式节点插件
-========================================
-通用分辨率节点：按 宽高比 + 百万像素 + 对齐倍数 算目标尺寸，接图时按比例缩放或裁剪。
-六路输出：图像 / 宽度 / 高度 / 宽高比 / 百万像素 / 对齐倍数。
-宽度、高度为 INT，图像为缩放后的 IMAGE，可用于任意下游；
-宽高比、对齐倍数用选项列表类型输出，因此也能直连 ComfyUI_Josia_Lab 的
-「Josia框选编辑」（可选对接，不装该插件也完全可用）。
+
+输出六项：图像 / 宽度 / 高度 / 宽高比 / 百万像素 / 对齐倍数。
+宽度、高度是普通 INT，图像是缩放后的 IMAGE；宽高比与对齐倍数用选项列表类型输出，
+因此能直连任何要求下拉选项的输入。
 
 为什么用老式节点（而不是新 schema io.ComfyNode）：
-  想让「宽高比」「对齐倍数」两路输出能连到任何 combo 下拉输入。object_info 里
-  这类输入的 input type 是**选项列表本身**（如 ["1:1 正方形", ...]），后端
-  `validate_node_input` 校验 `received_type == input_type`：新 schema 的
-  `io.Combo.Output` 序列化成字符串 "COMBO"，与选项列表不等 → 报「无效连接 / 输出为 COMBO」。
-  老式节点 `RETURN_TYPES = (ASPECT_CHOICES, ...)` 输出的就是同一个列表对象，校验通过
-  （`validate_node_input(list, list) == True`）。
+  下游 combo 下拉输入在 object_info 里的 input type 是**选项列表本身**
+  （如 ["1:1 正方形", ...]）。后端 validate_node_input 校验
+  received_type == input_type：新 schema 的 io.Combo.Output 序列化成字符串
+  "COMBO"，与选项列表不等 → 报「无效连接 / 输出为 COMBO」。
+  老式节点 RETURN_TYPES = (ASPECT_CHOICES, ...) 输出的就是同一个列表对象，校验通过
+  （validate_node_input(list, list) == True）。
 
-输出与 Josia INPUT_TYPES 逐项同类型同取值（因此可直接对接）：
-  宽高比   → list 选项（如 "3:2 横屏"）
-  百万像素 → FLOAT
-  对齐倍数 → list 选项（如 "16" 字符串）
+尺寸公式与官方 ResolutionSelector 一致。
 
-尺寸公式与官方 ResolutionSelector / Josia resolve_dims 逐字一致。
-
-版本: 1.12 (2026-12-23；输出自带临时预览图 + OUTPUT_NODE，图像输出可直连 Josia 画布底图)
+版本: 1.14
 历史:
-  1.12 — 节点升级为 OUTPUT_NODE，run() 有图像输入时返回 {"ui":{"images":[...],"dims":[w,h]},"result":(...)}；
-         前端 executed 自动生成 node.imgs，JosiaBBoxEdit「底图」直连即可实时显示，无需 PreviewImage 中转；
-         mode_lock.js 在 onExecuted 时把 dims 广播到 _jencOutSize，画布坐标基准与缩放后图像严格一致。
-  1.10 — 新增 web/js/mode_lock.js：自由 / 近似约束模式下禁用「宽高比」下拉（灰化不可手改），
-         并从上游图像探测实际尺寸，按与后端一致的 8 档对数误差规则自动回填「宽高比」控件，
-         使节点显示 = 后端输出 = Josia 画布尺寸；「使用宽高比」模式恢复可编辑。
-         WEB_DIRECTORY = "./web" 暴露前端脚本。
-  1.9 — 三种比例模式职责分离：
-        · 自由(读图片精确比例)：忽略「宽高比」下拉，按图片精确 W/H 算目标尺寸，不形变；
-        · 近似约束(图片匹配8档)：按图片比例匹配 8 档中最近一档，用该档比例算目标尺寸；
-        · 使用宽高比(手选档位)：完全按手选「宽高比」下拉算目标尺寸（1:1 + 1MP ⇒ 1024×1024）。
-        默认改为「使用宽高比(手选档位)」，同步迁移工作流里的旧模式名。
-
-  1.8 — 修复「近似(约束到8档)」接图时无条件用源图匹配档覆盖手选「宽高比」的问题：
-        现在该模式以手选档位为目标（1:1 + 1MP ⇒ 1024×1024），配合「适配方式」处理源图；
-        「自动(读图片精确比例)」仍按源图精确比例。新增 optional「裁切水平位置」「裁切垂直位置」
-        (-1~+1，0=居中)，裁剪时可选靠左/右/上/下及任意微调。
-  1.7 — 输出顺序调整为 图像 / 宽度 / 高度 / 宽高比 / 百万像素 / 对齐倍数（「图像」置顶），同步迁移已保存工作流中该节点的输出连线索引。
-  1.6 — 新增「适配方式」下拉：居中裁剪(不变形) / 拉伸填满(可能变形) / 等比缩放留黑边，默认居中裁剪。目标比例与源图不一致时（近似约束 8 档常见）按所选方式处理，避免意外拉伸。
-  1.5 — 新增 optional「比例模式」：自动(读图片精确比例) / 近似(约束8档)。接图时按所选模式算目标尺寸并缩放输出图像；「宽高比」输出始终落在合法档位供 Josia combo 连线。
-  1.4 — 接图时按图片精确 W/H 与目标百万像素/对齐倍数算出新尺寸，用 lanczos 缩放后输出「图像」；「宽高比」输出仍匹配最接近的预设档位供 Josia combo 连线。
-  1.3 — 加 optional 图像输入与图像透传输出（已由 1.4 的缩放输出取代）。
-  1.2 — 节点 ID 带 V2 后缀，与旧版 ResolutionSelectorPlusJosia 区分开，避免同名冲突
-  1.1 — 老式节点修复 COMBO 校验，但仍沿用旧 ID ResolutionSelectorPlusJosia
-  1.0 — 放通用插件里用新 schema COMBO 输出，后端校验拒连，已废弃
+  1.14 — 彻底去掉节点 ID / 显示名 / 内部标识里的第三方插件前缀，只保留通用命名。
+  1.12 — 升级为 OUTPUT_NODE：有图像输入时返回 {"ui":{"images":[...],"dims":[w,h]},"result":(...)}，
+         前端 executed 自动生成 node.imgs，「图像」输出可直连下游图像输入实时显示。
+  1.10 — 新增 web/js/mode_lock.js：自由 / 近似约束模式下禁用「宽高比」下拉，
+         并从上游图像探测实际尺寸，按与后端一致的 8 档对数误差规则自动回填。
+  1.9 — 三种比例模式职责分离（自由 / 近似约束 / 使用宽高比），默认「使用宽高比(手选档位)」。
+  1.8 — 「近似(约束到8档)」接图时以手选档位为目标；新增「裁切水平位置」「裁切垂直位置」。
+  1.7 — 输出顺序调整为 图像 / 宽度 / 高度 / 宽高比 / 百万像素 / 对齐倍数（「图像」置顶）。
+  1.6 — 新增「适配方式」下拉：居中裁剪 / 拉伸填满 / 等比缩放留黑边，默认居中裁剪。
+  1.5 — 新增「比例模式」：自动(读图片精确比例) / 近似(约束8档)。
+  1.4 — 接图时按图片精确 W/H 与目标百万像素/对齐倍数算出新尺寸，lanczos 缩放后输出「图像」。
+  1.3 — 加图像输入与图像透传输出（已由 1.4 的缩放输出取代）。
+  1.2 — 节点 ID 带 V2 后缀，避免与旧版同名冲突。
+  1.1 — 老式节点修复 COMBO 校验。
+  1.0 — 用新 schema COMBO 输出，后端校验拒连，已废弃。
 """
 
-# 与 Josia bbox_edit.py 的 ASPECT_TABLE / ASPECT_CHOICES / MULTIPLE_CHOICES 逐项一致
+# 与通用选项表的 ASPECT_TABLE / ASPECT_CHOICES / MULTIPLE_CHOICES 逐项一致
 ASPECT_TABLE = {
     "1:1 正方形": (1, 1),
     "2:3 竖屏": (2, 3),
@@ -62,7 +45,7 @@ ASPECT_TABLE = {
     "16:9 横屏": (16, 9),
     "21:9 超宽屏": (21, 9),
 }
-# 🔴 2026-12-01：Josia v0.2.1 给选项表加了「自定义」（走宽度/高度直填）。
+# 🔴 2026-12-01：上游版本给选项表加了「自定义」（走宽度/高度直填）。
 # 老式节点的输出类型必须与下游 INPUT_TYPES 的选项列表**逐项全等**，
 # 少一项后端就判「无效连接」，故这里同步补上（不参与比例计算，仅用于类型对齐）。
 ASPECT_CHOICES = list(ASPECT_TABLE) + ["自定义"]
@@ -86,8 +69,8 @@ CROP_DIR_CHOICES = ["居中", "靠上", "靠下", "靠左", "靠右"]
 DEFAULT_CROP_DIR = "居中"
 
 
-class ResolutionSelectorPlusJosiaV2:
-    """通用分辨率选择器（老式节点）：输出宽度/高度/图像，宽高比与对齐倍数用选项列表类型，可直连 Josia框选编辑。"""
+class ResolutionSelectorPlusV2:
+    """通用分辨率选择器（老式节点）：输出图像/宽度/高度/宽高比/百万像素/对齐倍数。"""
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -95,7 +78,7 @@ class ResolutionSelectorPlusJosiaV2:
             "required": {
                 "宽高比": (ASPECT_CHOICES, {
                     "default": DEFAULT_ASPECT,
-                    "tooltip": "目标宽高比。8 档预设，取值与 Josia框选编辑 的下拉项一致，可直接连过去。",
+                    "tooltip": "画布宽高比，取值与标准选项表一致。",
                 }),
                 "百万像素": ("FLOAT", {
                     "default": 1.0, "min": 0.1, "max": 16.0, "step": 0.1,
@@ -103,7 +86,7 @@ class ResolutionSelectorPlusJosiaV2:
                 }),
                 "对齐倍数": (MULTIPLE_CHOICES, {
                     "default": DEFAULT_MULTIPLE,
-                    "tooltip": "宽高对齐到该倍数的整数倍（字符串取值，与 Josia框选编辑 的下拉项一致）。",
+                    "tooltip": "宽高对齐到该倍数的整数倍（字符串取值）。",
                 }),
                 "比例模式": (MODE_CHOICES, {
                     "default": DEFAULT_MODE,
@@ -112,7 +95,7 @@ class ResolutionSelectorPlusJosiaV2:
                                "· 近似约束(图片匹配8档)：按图片比例匹配 8 档里最接近的一档，用该档比例算目标尺寸；\n"
                                "· 使用宽高比(手选档位)：完全以「宽高比」下拉为准，如 1:1 + 1.0 百万像素 ⇒ 1024×1024。\n"
                                "确定目标尺寸后，若与源图比例不同，按「适配方式」处理源图。\n"
-                               "三种模式输出的「宽高比」均为合法档位，连到下拉输入（含 Josia）不会断开。",
+                               "三种模式输出的「宽高比」均为合法档位，combo 连线不断。",
                 }),
                 "适配方式": (FIT_CHOICES, {
                     "default": DEFAULT_FIT,
@@ -138,7 +121,7 @@ class ResolutionSelectorPlusJosiaV2:
         }
 
     # 🔴 关键：输出类型必须是选项列表本身，不能是 "COMBO" 字符串，
-    #    否则后端 validate_node_input 判定与 Josia 的 combo 输入不兼容而拒连。
+    #    否则后端 validate_node_input 判定与下游 combo 输入不兼容而拒连。
     RETURN_TYPES = (
         "IMAGE",
         "INT",
@@ -149,17 +132,17 @@ class ResolutionSelectorPlusJosiaV2:
     )
     RETURN_NAMES = ("图像", "宽度", "高度", "宽高比", "百万像素", "对齐倍数")
     OUTPUT_TOOLTIPS = (
-        "按「宽度×高度」缩放后的图像，可直连 Josia「底图」或后续图像节点。",
+        "按「宽度×高度」缩放后的图像，可直连下游图像输入。",
         "计算出的宽度像素。",
         "计算出的高度像素。",
-        "「宽高比」选项（list 类型），可连任何 combo 下拉输入（含 Josia 的「宽高比」）。接图时始终输出合法档位（自由/近似为匹配档，手选模式为所选档）。",
-        "目标总像素，FLOAT。可连任何接受 FLOAT 的输入（含 Josia 的「百万像素」）。",
-        "「对齐倍数」选项（list 类型），可连任何 combo 下拉输入（含 Josia 的「对齐倍数」）。",
+        "可直连要求下拉选项的输入。接图时始终输出合法档位（自由/近似为匹配档，手选模式为所选档）。",
+        "可连接受 FLOAT 的输入。",
+        "可连要求下拉选项的输入。",
     )
     FUNCTION = "run"
     CATEGORY = "utilities"
     # v1.12：本节点既是尺寸/图像输出节点，也是预览输出节点（OUTPUT_NODE）。
-    # JosiaBBoxEdit 的「底图」前端只认上游 executed 消息里的 ui.images 生成的 imgs，
+    # 下游图像输入的前端只认上游 executed 消息里的 ui.images 生成的 imgs，
     # 因此这里必须自己产出临时预览图，否则「图像」直连「底图」时画布不显示底图。
     OUTPUT_NODE = True
 
@@ -257,7 +240,7 @@ class ResolutionSelectorPlusJosiaV2:
         scale = min(width / w, height / h)
         fw = max(1, min(width, round(w * scale)))
         fh = max(1, min(height, round(h * scale)))
-        resized = ResolutionSelectorPlusJosiaV2._resize_image(image, fw, fh)
+        resized = ResolutionSelectorPlusV2._resize_image(image, fw, fh)
         canvas = torch.zeros((image.shape[0], height, width, image.shape[3]),
                              dtype=image.dtype, device=image.device)
         x0 = (width - fw) // 2
@@ -267,7 +250,7 @@ class ResolutionSelectorPlusJosiaV2:
 
     @staticmethod
     def _save_preview(image):
-        """把输出 IMAGE 存成临时 PNG，供前端 executed → node.imgs → Josia 画布底图直连。"""
+        """把输出 IMAGE 存成临时 PNG，供前端 executed → node.imgs → 下游图像输入直连。"""
         import os
         import random
         import folder_paths
@@ -308,7 +291,7 @@ class ResolutionSelectorPlusJosiaV2:
             has_src = bool(w0 and h0 and w0 > 0 and h0 > 0)
             matched = self._aspect_from_image(图像) if has_src else None
             if mode == MODE_FREE:
-                # 自由：按图片精确 W/H 算尺寸；输出最接近的合法档位仅用于 Josia combo 连线
+                # 自由：按图片精确 W/H 算尺寸；输出最接近的合法档位仅用于 combo 连线
                 if matched is not None:
                     aspect = matched
                 wr, hr = (w0, h0) if has_src else ASPECT_TABLE.get(aspect, ASPECT_TABLE[DEFAULT_ASPECT])
@@ -357,21 +340,18 @@ class ResolutionSelectorPlusJosiaV2:
             try:
                 ui_images = self._save_preview(out_image)
                 if ui_images:
-                    # ui.dims 供前端广播 _jencOutSize，Josia 画布坐标基准直接对齐缩放后的实际尺寸
+                    # ui.dims 供前端广播 _jencOutSize，画布坐标基准直接对齐缩放后的实际尺寸
                     return {"ui": {"images": ui_images, "dims": [width, height]}, "result": result}
             except Exception as e:
-                print(f"[ResolutionSelectorPlusJosiaV2] 预览生成失败: {e}")
+                print(f"[ResolutionSelectorPlusV2] 预览生成失败: {e}")
         return result
 
 
 NODE_CLASS_MAPPINGS = {
-    "ResolutionSelectorPlusV2": ResolutionSelectorPlusJosiaV2,
-    # 旧 ID 保留为别名，兼容已保存的工作流
-    "ResolutionSelectorPlusJosiaV2": ResolutionSelectorPlusJosiaV2,
+    "ResolutionSelectorPlusV2": ResolutionSelectorPlusV2,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ResolutionSelectorPlusV2": "分辨率选择器+",
-    "ResolutionSelectorPlusJosiaV2": "分辨率选择器+ (旧ID)",
 }
 
 WEB_DIRECTORY = "./web"

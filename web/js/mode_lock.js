@@ -3,8 +3,8 @@
  *
  * 一、比例模式联动：
  *   自由 / 近似约束两种模式下，目标比例由上游图片决定，用户手选「宽高比」不应生效。
- *   但 Josia 前端 upstreamParam 优先读上游「宽高比」widget 的显示值算画布尺寸，
- *   因此禁用该下拉并回填匹配档位，保证节点显示 = 后端输出 = Josia 画布。
+ *   但下游画布前端 upstreamParam 优先读上游「宽高比」widget 的显示值算画布尺寸，
+ *   因此禁用该下拉并回填匹配档位，保证节点显示 = 后端输出 = 画布尺寸。
  *   直接操作 LiteGraph widget 属性，不依赖 DOM 属性选择器。
  *
  * 二、缩略图优化（v1.13）：
@@ -18,8 +18,8 @@
 import { app } from "../../../scripts/app.js";
 
 const NODE_CLASS = "ResolutionSelectorPlusV2";
-const NODE_CLASS_LEGACY = "ResolutionSelectorPlusJosiaV2";
-const isTargetType = (t) => t === NODE_CLASS || t === NODE_CLASS_LEGACY;
+const DISPLAY_TITLE = "分辨率选择器+";
+const isTargetType = (t) => t === NODE_CLASS;
 const MODE_FREE = "自由(读图片精确比例)";
 const MODE_NEAREST = "近似约束(图片匹配8档)";
 const LOCKED_MODES = new Set([
@@ -397,8 +397,14 @@ app.registerExtension({
       const prev = nodeType.prototype[hook];
       nodeType.prototype[hook] = function () {
         const r = prev && prev.apply(this, arguments);
+        // 标题栏强制显示中文通用名，避免旧工作流或目录名带出旧前缀
+        if (hook === "onNodeCreated" || hook === "onConfigure") {
+          if (this.title !== DISPLAY_TITLE) {
+            try { this.title = DISPLAY_TITLE; } catch (e) {}
+          }
+        }
         if (hook === "onConnectionsChange") sizeCache.clear();
-        // v1.12：广播缩放后实际输出尺寸，Josia 画布底图坐标基准直接对齐，
+        // v1.12：广播缩放后实际输出尺寸，下游画布底图坐标基准直接对齐，
         // 不再依赖预览图 naturalWidth；与 upstreamOutDims() 的 _jencOutSize 约定一致。
         if (hook === "onExecuted") {
           const dims = arguments[0] && arguments[0].output && arguments[0].output.dims;
